@@ -456,7 +456,7 @@ function renderLate(V){
   if(!rows.length){V.innerHTML=h+'<div class="card empty">لا توجد أقساط في هذه الحالة</div>';bindLate(V);return;}
 
   const cl={};rows.forEach(x=>{const k=x.n+"|"+x.u;(cl[k]=cl[k]||{n:x.n,u:x.u,c:0,a:0,d:x.d,notes:new Set()});cl[k].c++;cl[k].a+=x.a;if(x.d<cl[k].d)cl[k].d=x.d;if(x.note)cl[k].notes.add(x.note)});
-  const cls=Object.values(cl).sort((a,b)=>b.a-a.a);
+  const cls=Object.values(cl).sort((a,b)=>a.d.localeCompare(b.d)||a.u.localeCompare(b.u));
   if(lview==="grp") h+=`<div class="card lt"><h3>مجمع بالعميل والوحدة – ${title}</h3>`+table([["العميل",r=>esc(r.n),"sm"],["الوحدة",r=>esc(r.u),"nw"],["عدد الأقساط",r=>r.c,"n"],["الإجمالي المتبقي",r=>fmt(r.a),"n"],["أقدم استحقاق",r=>r.d,"nw"],["أيام التأخر",r=>days(r.d),"n"],["سبب التأخر (الملاحظات)",r=>esc([...r.notes].join(" | ")||"-"),"rs"]],cls)+`</div>`;
   else h+=`<div class="card lt"><h3>تفصيل الأقساط – ${title}</h3>`+table([
     ["تاريخ الاستحقاق",r=>r.d,"nw"],["الوحدة",r=>esc(r.u),"nw"],["العميل",r=>esc(r.n),"sm"],["الهاتف",r=>esc(r.ph||"-")],["نوع الدفعة",r=>esc(r.k)],["طريقة السداد",r=>esc(r.t)],
