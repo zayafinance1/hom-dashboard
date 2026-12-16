@@ -271,7 +271,8 @@ function render(){
     const area=sum(cur,x=>x.area||0),gar=sum(cur,x=>x.garden||0);
     const gSep=cur.filter(x=>x.gk==="sep"),gDist=cur.filter(x=>x.gk==="dist"),gSepV=sum(gSep,x=>x.gv);
     const byM=group(all,"m",x=>x.value);
-    V.innerHTML=kpis([["إجمالي المبيعات – "+title,fmt(tot)+" ج.م"],["عدد الوحدات المباعة",fmt(cur.length)],
+    const gDistV=sum(gDist,x=>x.gv),noG=cur.filter(x=>!x.gk).length;
+    V.innerHTML=kpis([["إجمالي المبيعات شامل الجراجات – "+title,fmt(tot+gSepV+gDistV)+" ج.م"],["عدد الوحدات بدون جراج",fmt(noG)],["إجمالي المبيعات (الوحدات فقط) – "+title,fmt(tot)+" ج.م"],["عدد الوحدات المباعة",fmt(cur.length)],
         ["متوسط قيمة الوحدة",fmt(cur.length?tot/cur.length:0)+" ج.م"],["مساحة الوحدات (م²)",fmt(area)],["مساحة الحديقة (م²)",fmt(gar)],
         ["متوسط سعر المتر",fmt(area?tot/area:0)+" ج.م"],
         ["جراجات منفصلة – العدد",fmt(gSep.length)],["جراجات منفصلة – إجمالي القيمة",fmt(gSepV)+" ج.م"],
