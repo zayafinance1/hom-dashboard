@@ -64,10 +64,20 @@ gv = df[df["نوع الدفعة"] == "جراج"].groupby("عمارة شقة")["�
 def garage_kind(r):
     if r["عمارة شقة"] in gv: return "sep"
     n = str(r["الملاحظات"]) if pd.notna(r["الملاحظات"]) else ""
-    if "الجراج موزع" in n or "شامل 100 الف جراج" in n: return "dist"
+    # أي ذكر لكلمة "جراج" في الملاحظات (مع غياب دفعة جراج) = جراج موزع، إلا لو مكتوب إنه لا يوجد/بدون
+    if "جراج" in n and not any(w in n for w in ("لايوجد دفعه جراج","لا يوجد دفعه جراج","بدون جراج","لايوجد جراج","لا يوجد جراج")): return "dist"
     return None
 DIST_PRICE = 100000   # قيمة الجراج الموزع على الأقساط (افتراض: 100 ألف للوحدة)
-sales = [dict(gk=garage_kind(r), gv=float(gv.get(r["عمارة شقة"], DIST_PRICE if garage_kind(r) == "dist" else 0)), p=r["project"], m=r["m"], date=r["تاريخ التعاقد"].strftime("%Y-%m-%d"), unit=clean(r["عمارة شقة"]),
+import re
+def dist_price(r):
+    """قيمة الجراج الموزع: لو مكتوب في الملاحظات "بقيمه 125.000" ناخدها، غير كده 100 ألف"""
+    n = str(r["الملاحظات"]) if pd.notna(r["الملاحظات"]) else ""
+    m = re.search(r"(?:بقيمه|بقميه|بقيمة)\s*([\d.,]+)", n)
+    if m:
+        v = re.sub(r"[.,]", "", m.group(1))
+        if v.isdigit() and int(v) >= 1000: return float(v)
+    return DIST_PRICE
+sales = [dict(gk=garage_kind(r), gv=float(gv.get(r["عمارة شقة"], dist_price(r) if garage_kind(r) == "dist" else 0)), p=r["project"], m=r["m"], date=r["تاريخ التعاقد"].strftime("%Y-%m-%d"), unit=clean(r["عمارة شقة"]),
               building=clean(r["عمارة"]), system=system(r["نظام التعاقد"]),
               area=clean(r["مساحه الوحده"]), garden=clean(r["مساحه الحديقه"]), value=float(r["اجمالى الوحدة"] or 0))
          for _, r in s.iterrows()]
