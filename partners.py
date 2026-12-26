@@ -61,6 +61,11 @@ def parse_expenses(ws):
             name = _txt(b)
             it = dict(i=int(a), name=name, total=float(c or 0), paid=float(d or 0), rem=float(e or 0), cat=categorize(name))
             usd, rate = _usd_note(f, g)
+            if not usd and it["cat"] == "شراء قسط الأرض":
+                # الملاحظة ممكن تكون رقم بتنسيق مخصص ($ والعمولة بتظهر كنص من التنسيق)
+                nf = [x for x in (f, g, row[7] if len(row) > 7 else None) if isinstance(x, NUM) and not isinstance(x, bool) and x]
+                if nf and nf[0] >= 100: usd = float(nf[0])
+                if usd and len(nf) > 1 and 5 <= nf[1] <= 1000: rate = float(nf[1])
             if usd: it["usd"] = usd
             if usd and rate: it["rate"] = rate
             cur["items"].append(it)
@@ -162,7 +167,9 @@ def group_proj(items):
     """تقسيم تسوية رصيد المشروع إلى مجموعة إيرادات (أزرق) ومجموعة مصروفات (برتقالي) + الرصيد."""
     its = [x for x in items if not x["total"]]
     if not its: return []
-    k = next((i for i, x in enumerate(its) if "مصروفات" in x["label"]), None)
+    import re as _re
+    # بداية المصروفات = أول بند فيه "مصروفات" أو بند نسبة زايا (قيمه 10% / قيمه 1% شركة زايا) لو جه قبله
+    k = next((i for i, x in enumerate(its) if i > 0 and ("مصروفات" in x["label"] or _re.match(r"^قيمه\s*1(0)?\s*%", x["label"].strip()))), None)
     if k is None:
         k = next((i for i, x in enumerate(its) if i > 0 and x.get("m") == 1), None)
     parts = [("rev", its)] if k is None else [("rev", its[:k]), ("exp", its[k:])]
@@ -218,8 +225,8 @@ def parse_closing(ws):
             b = cur["bank"]
             if label.startswith("اجمالي الايرداد"): b["rev_total"] = amount
             elif label.startswith("اجمالي المصروفات"): b["exp_total"] = amount
-            elif label.startswith("رصيد البنك في") or label.startswith("اجمالي رصيد البنك"): b["actual"] = amount; b["actual_label"] = label
-            elif label.startswith("رصيد البنك"): b["calc"] = amount
+            elif label.startswith("رصيد البنك في") or label.startswith("اجمالي رصيد البنك") or re.match(r"رصيد البنك\s*\d", label): b["actual"] = amount; b["actual_label"] = label
+            elif label.startswith("رصيد البنك") or label.startswith("الرصيد المفروض في البنك"): b["calc"] = amount
             elif label.startswith("الصافي"): b["net"] = amount
             elif sub in ("rev", "exp"): cur[sub].append(dict(label=label, amount=amount))
             else: cur["bank_items"].append(dict(label=label, amount=amount))
@@ -228,5 +235,14 @@ def parse_closing(ws):
 
 def build_partners(wb):
     out = {"exp": parse_expenses(wb["كشوف مصروفات"]), "zaya": parse_zaya(wb["تقفيل شركاء"]), "settle": parse_settle(wb["تقفيل شركاء"]), "closing": parse_closing(wb["تقفيل شركاء"])}
+    # الرصيد النهائي (دفتري) = رصيد البنك الفعلي في آخر شهر + "الفرق الفعلي للبنك" (أقساط وتعاقدات في الشركة لازم تتحول للبنك) من شيت تقارير المحصل
+    try:
+        diff = None
+        for row in wb["تقارير المحصل"].iter_rows(min_row=1, max_row=40, values_only=True):
+            for j, v in enumerate(row):
+                if isinstance(v, str) and "الفرق الفعلي للبنك" in v and j > 0 and isinstance(row[j-1], (int, float)): diff = float(row[j-1])
+        bank = [c["bank"].get("actual") for c in out["closing"] if c.get("bank", {}).get("actual")]
+        if bank and diff is not None: out["final"] = dict(bank=bank[-1], diff=diff, total=bank[-1] + diff)
+    except Exception as e: print("final balance skipped:", e)
     return out
 
