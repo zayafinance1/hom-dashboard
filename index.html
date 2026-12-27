@@ -335,10 +335,18 @@ function clAll(CL){
   });
   const toG=(kind,o)=>{const items=Object.entries(o).map(([label,amount])=>({label,amount}));return {kind,sub:sum(items,i=>i.amount),items}};
   const G=[toG("rev",rev),toG("exp",exp)];
+  // لو رصيد أول أي شهر اتظبط على رصيد البنك الفعلي (مش على رصيد آخر الشهر اللي قبله في الدفتر) نضيف الفرق كتسوية عشان المجمع يقفل على رصيد آخر شهر
+  let adj=0;
+  for(let i=1;i<CL.length;i++){
+    const c=CL[i],pb=CL[i-1].bank||{},pv=(pb.calc!=null&&pb.calc!==0)?pb.calc:pb.actual;
+    const op=(c.proj_g||[]).filter(g=>g.kind==="rev").flatMap(g=>g.items).find(x=>/رصيد اول/.test(x.label));
+    if(op&&pv!=null)adj+=(op.amount||0)-pv;
+  }
+  if(Math.abs(adj)>=1){G[0].items.push({label:"تسوية رصيد أول المدة",amount:adj});G[0].sub+=adj;}
   // أول بند في الإيرادات = رصيد أول المدة (المشروع بدأ من صفر) عشان شكل صندوق التسوية يفضل زي الإكسل
   G[0].items.unshift({label:"رصيد أول المدة (بداية المشروع)",amount:0});
   const net=G[0].sub-G[1].sub;
-  const sales=CL.map(c=>{const t=c.sales.find(x=>x.total)||{contracts:0,downs:0,units:0};return {m:c.m,contracts:t.contracts,downs:t.downs,units:t.units}});
+  const sales=CL.map(c=>{const t=c.sales.find(x=>x.total)||{contracts:0,downs:0,units:0};const ru=sum(c.sales.filter(x=>!x.total),x=>x.units||0);return {m:c.m,contracts:t.contracts,downs:t.downs,units:t.units||ru}});
   const zay=CL.map(c=>{const it=(c.zaya||[]).filter(x=>!x.total),t=(c.zaya||[]).find(x=>x.total);
     const sl=sum(it.filter(x=>/^قيمه\s*1(0)?\s*%|^نسبه\s*9\s*%/.test(x.label)),x=>x.amount||0),
           z0=sum(it.filter(x=>/اقساط محصله|(^|[^\d])0\s*%/.test(x.label)),x=>x.amount||0);
@@ -447,10 +455,11 @@ function renderPartners(V){
         const E0={contracts:0,downs:0,units:0};
         const SR=[["المبيعات",SM[SK]||E0],["تعاقدات كاش",SM[CK]||E0],["عقود صفر% ٧ سنوات",SM[ZK]||E0]];
         const g=(G,re)=>G.items.filter(x=>re.test(x.label)).reduce((s,x)=>s+x.amount,0);
-        const d0=g(A.G[0],/تحصيل مقدمات|دفعات تعاقد/),z0d=(SM[ZK]||E0).downs;
+        const d0r=g(A.G[0],/تحصيل مقدمات|دفعات تعاقد/),d0e=g(A.G[1],/تحصيل مقدمات|دفعات تعاقد/),z0d=(SM[ZK]||E0).downs;
         const otz=A.zay.reduce((s,x)=>s+(x.ot||0),0),z10=A.zsl+A.z1+otz;
-        const R=[["اجمالي مقدمات التعاقد",A.td-z0d-d0],["اجمالي الاقساط المحصلة",g(A.G[0],/^الأقساط المحصلة/)],["تسوية رصيد عائد دائن",g(A.G[0],/عائد دائن/)],["عقود صفر% ٧ سنوات - مقدمات (من ضمن نسبة زايا ١٠%)",z0d],["اقساط محصلة ( 0% 7 سنوات - من ضمن نسبة زايا ١٠%)",g(A.G[0],/بنظام 0%|فرق تحصيل/)],["دفعات تعاقد ( 0% 7 سنوات )-(من ضمن نسبة زايا ١٠%)",d0]];
-        const Ex=[["اجمالي المصروفات بالكشوف من 1 الى 10",g(A.G[1],/مصروفات الكشوف/)],["قيمة ١٠% شركة زايا من المبيعات (شامل ٩% و١% والمستحق)",z10],["عقود صفر% ٧ سنوات - مقدمات (من ضمن نسبة زايا ١٠%)",z0d],["اقساط محصلة ( 0% 7 سنوات - من ضمن نسبة زايا ١٠%)",g(A.G[1],/^أقساط 0%/)],["دفعات تعاقد ( 0% 7 سنوات )-(من ضمن نسبة زايا ١٠%)",d0]];
+        const R=[["اجمالي مقدمات التعاقد",g(A.G[0],/^مقدمات التعاقد/)-z0d],["اجمالي الاقساط المحصلة",g(A.G[0],/^الأقساط المحصلة/)],["تسوية رصيد عائد دائن",g(A.G[0],/عائد دائن/)],["عقود صفر% ٧ سنوات - مقدمات (من ضمن نسبة زايا ١٠%)",z0d],["اقساط محصلة ( 0% 7 سنوات - من ضمن نسبة زايا ١٠%)",g(A.G[0],/بنظام 0%|فرق تحصيل/)],["دفعات تعاقد ( 0% 7 سنوات )-(من ضمن نسبة زايا ١٠%)",d0r]];
+        {const ad=g(A.G[0],/^تسوية رصيد أول المدة/);if(Math.abs(ad)>=1)R.push(["تسوية رصيد أول المدة (رصيد البنك أول الشهر)",ad]);}
+        const Ex=[["اجمالي المصروفات بالكشوف من 1 الى 10",g(A.G[1],/مصروفات الكشوف/)],["قيمة ١٠% شركة زايا من المبيعات (شامل ٩% و١% والمستحق)",z10],["عقود صفر% ٧ سنوات - مقدمات (من ضمن نسبة زايا ١٠%)",z0d],["اقساط محصلة ( 0% 7 سنوات - من ضمن نسبة زايا ١٠%)",g(A.G[1],/^أقساط 0%/)],["دفعات تعاقد ( 0% 7 سنوات )-(من ضمن نسبة زايا ١٠%)",d0e]];
         const RT=R.reduce((s,x)=>s+x[1],0),ET=Ex.reduce((s,x)=>s+x[1],0),ZT=Ex.slice(1).reduce((s,x)=>s+x[1],0);
         const rn=(a,tot,tl)=>a.map(x=>({label:x[0],amount:x[1]})).concat([{label:tl,amount:tot,total:true}]);
         const PG=[{kind:"rev",full:true,sub:RT,items:R.map(x=>({label:x[0],amount:x[1]}))},{kind:"exp",sub:ET,items:Ex.map(x=>({label:x[0],amount:x[1]}))}];

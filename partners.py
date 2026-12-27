@@ -75,6 +75,12 @@ def parse_expenses(ws):
         s["check"] = abs(s["paid"] - float(s["total"]["paid"] or 0)) < 1
     return stmts
 
+
+def _zt(t):
+    """سطر إجمالي نسبة زايا: 'نسبه شركه زايا ...' أو 'اجمالي نسبه شركه زايا ...'."""
+    t = (t or "").strip()
+    return t.startswith(("نسبه شركه زايا", "اجمالي نسبه شركه زايا", "إجمالي نسبه شركه زايا", "اجمالى نسبه شركه زايا"))
+
 def parse_zaya(ws):
     """تجميعي نسبة زايا من شيت تقفيل شركاء: لكل شهر (تعاقدات + نسبة زايا + بنودها)."""
     months, cur, mode = [], None, None
@@ -92,7 +98,7 @@ def parse_zaya(ws):
         elif mode == "zaya":
             if isinstance(b, NUM) and isinstance(c, NUM) and _txt(d):
                 cur["items"].append(dict(name=_txt(d), amount=float(c)))
-            elif b is None and isinstance(c, NUM) and _txt(d) and _txt(d).startswith("نسبه شركه زايا"):
+            elif b is None and isinstance(c, NUM) and _txt(d) and _zt(_txt(d)):
                 cur["zaya"] = float(c); mode = "done"
     return [m for m in months if m["contracts"] or m["zaya"]]
 
@@ -137,7 +143,7 @@ def parse_settle(ws):
             if txt == "الرصيد": cur["proj_total"] = amt
             else: cur["proj"].append(dict(name=txt, amount=amt, sub=after[0] if after else None))
         elif mode == "zaya":
-            if txt.startswith("نسبه شركه زايا"): cur["zaya_total"] = amt; mode = "bank_wait"
+            if _zt(txt): cur["zaya_total"] = amt; mode = "bank_wait"
             else: cur["zaya"].append(dict(name=txt, amount=amt))
         elif mode in ("rev", "exp"):
             tot = txt.startswith("اجمالي الايراد") or txt.startswith("اجمالي المصروفات")
@@ -215,7 +221,7 @@ def parse_closing(ws):
         if mode == "sales":
             cur["sales"].append(dict(label=label, contracts=amount, downs=after[0][1] if after else 0.0, units=int(after[1][1]) if len(after) > 1 else 0, total=label.startswith("الرصيد")))
         elif mode in ("proj", "zaya"):
-            tot = (label == "الرصيد") if mode == "proj" else label.startswith("نسبه شركه زايا")
+            tot = (label == "الرصيد") if mode == "proj" else _zt(label)
             it = dict(label=label, amount=amount, total=tot)
             if mode == "proj":
                 it["m"] = mnum
