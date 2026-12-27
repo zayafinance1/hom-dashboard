@@ -82,31 +82,6 @@ sales = [dict(gk=garage_kind(r), gv=float(gv.get(r["عمارة شقة"], dist_pr
               area=clean(r["مساحه الوحده"]), garden=clean(r["مساحه الحديقه"]), value=float(r["اجمالى الوحدة"] or 0))
          for _, r in s.iterrows()]
 
-# صفقة عمارة كاملة (وحدتها مكتوبة "A36-" بدون رقم شقة): نوزعها على شقق العمارة من الشيت الذي باسم العمارة
-# سعر الشقة = "سعر الوحده وائل" من شيت العمارة، والشقق التي لها صف بيع مستقل في HOM (مثل A36-405) تُستبعد وتُحسب بسعر HOM
-def _expand_buildings(sales):
-    have = {x["unit"] for x in sales}
-    out = []
-    for x in sales:
-        u = str(x["unit"] or "")
-        b = u[:-1] if u.endswith("-") else None
-        if not b or b not in wb.sheetnames:
-            out.append(x); continue
-        units = []
-        for row in wb[b].iter_rows(min_row=3, values_only=True, max_col=10):
-            un = row[3]
-            if isinstance(un, str) and un.startswith(b + "-") and un not in have:
-                price = row[8]
-                if isinstance(price, (int, float)) and price > 0: units.append((un, float(price)))
-        if not units:
-            out.append(x); continue
-        for i, (un, price) in enumerate(units):
-            y = dict(x); y["unit"] = un; y["value"] = price
-            if i: y["area"] = None; y["garden"] = None
-            out.append(y)
-    return out
-sales = _expand_buildings(sales)
-
 # ---- 3) دفعات التعاقد (حسب تاريخ السداد)
 c = df[(df["نوع الدفعة"] == "مقدم تعاقد") & (df["المحصل"] > 0) & df["تاريخ السداد"].notna()].copy()
 c["m"] = ym(c["تاريخ السداد"])
